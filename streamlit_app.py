@@ -1,7 +1,7 @@
 """Nikhat Legal Triage Assistant.
 
 Run locally with:
-    pip install streamlit transformers torch accelerate
+    pip install -r requirements.txt
     streamlit run streamlit_app.py
 
 The default model is an open-weight Hugging Face instruct model. The model is
@@ -12,15 +12,20 @@ from __future__ import annotations
 
 from base64 import b64encode
 from datetime import datetime
+import logging
 import os
 from pathlib import Path
 from typing import Any
 
 import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
 
 
-MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
+MODEL_ID = "Qwen/Qwen2.5-0.5B-Instruct"
+MAX_QUESTION_CHARACTERS = 3000
+MAX_NEW_TOKENS = 384
 LOGO_PATH = Path(__file__).parent / "assets" / "nikhat-shaikh-logo.png"
+logger = logging.getLogger(__name__)
 
 
 st.set_page_config(
@@ -151,33 +156,28 @@ User's description:
 """
 
 
-@st.cache_resource(show_spinner=False)
-def load_model() -> Any:
-    """Load the open-weight model once per Streamlit process."""
-    from huggingface_hub import login
-    from transformers import pipeline
-
-    # Prefer an environment variable so local runs and hosted deployments can
-    # provide the token without putting it in source control. Streamlit Cloud
-    # can provide the same value through its secrets manager.
-    hf_token = os.getenv("HF_TOKEN")
+def get_hf_token() -> str | None:
+    """Return an optional Hub token for downloading the public model."""
+    hf_token = (os.getenv("HF_TOKEN") or "").strip()
     if not hf_token:
         try:
-            hf_token = st.secrets.get("HF_TOKEN")
-        except Exception:
-            # A local Streamlit secrets file is optional.
-            hf_token = None
+            hf_token = (st.secrets.get("HF_TOKEN") or "").strip()
+        except StreamlitSecretNotFoundError:
+            return None
 
-    # Authenticate the Hub client as well as passing the token to Transformers.
-    # This prevents transitive Hub downloads (config/tokenizer files) from
-    # falling back to anonymous requests.
-    if hf_token:
-        login(token=hf_token, add_to_git_credential=False)
+    return hf_token or None
+
+
+@st.cache_resource(show_spinner=False)
+def load_model() -> Any:
+    """Load the small open-weight model once per Streamlit process."""
+    from transformers import pipeline
 
     model_options = {
         "device_map": "auto",
-        "torch_dtype": "auto",
+        "dtype": "auto",
     }
+    hf_token = get_hf_token()
     if hf_token:
         model_options["token"] = hf_token
 
@@ -189,30 +189,16 @@ def generate_answer(prompt: str) -> str:
     generator = load_model()
     result = generator(
         prompt,
-        max_new_tokens=700,
+        max_new_tokens=MAX_NEW_TOKENS,
         do_sample=True,
         temperature=0.25,
         top_p=0.9,
         return_full_text=False,
     )
-    return result[0]["generated_text"].strip()
-
-
-def demo_answer(question: str, jurisdiction: str, category: str) -> str:
-    """Give a clear, useful response when the local model is unavailable."""
-    return f"""### We couldn't prepare the information brief
-
-The local assistant is temporarily unavailable, so an AI-generated legal
-information response could not be prepared. Your question remains in this
-browser session for you to review or discuss with a qualified lawyer.
-
-- **Jurisdiction:** {jurisdiction}
-- **Category:** {category}
-- **Question:** {question}
-
-Please try again later. For urgent or important matters, contact a qualified
-lawyer or the appropriate local authority.
-"""
+    answer = result[0].get("generated_text", "").strip() if result else ""
+    if not answer:
+        raise RuntimeError("The model returned an empty response.")
+    return answer
 
 
 def main() -> None:
@@ -267,13 +253,13 @@ def main() -> None:
             """
             <aside class="privacy-card">
               <p class="privacy-title">Protect your privacy</p>
-              <p>Leave out names, addresses, passwords, account numbers and other identifying details.</p>
-              <span>General information only · Not a substitute for a lawyer</span>
+              <p>This app runs the model on its Streamlit host. Leave out names, addresses, passwords, account numbers and other identifying details.</p>
+              <span>Your question is not sent to a hosted inference API. General information only · Not a substitute for a lawyer</span>
             </aside>
             """,
             unsafe_allow_html=True,
         )
-        st.caption(f"Open-weight model: `{MODEL_ID}`")
+        st.caption(f"Small local model: `{MODEL_ID}`")
 
     if "answer" not in st.session_state:
         st.session_state.answer = ""
@@ -284,17 +270,24 @@ def main() -> None:
         "Describe what happened",
         value=st.session_state.question,
         height=180,
+        max_chars=MAX_QUESTION_CHARACTERS,
         placeholder=(
             "Example: My landlord is refusing to return my security deposit. "
             "What facts and documents should I prepare?"
         ),
     )
 
+    st.caption(
+        "The first response downloads and loads the model on the app host and can take a few minutes. "
+        "Later responses are faster. If downloads are rate-limited, an optional HF_TOKEN "
+        "can authenticate model downloads; it is not used to send questions to an inference API."
+    )
+
     col1, col2 = st.columns([1, 1])
     with col1:
-        submitted = st.button("Analyze my situation", type="primary", use_container_width=True)
+        submitted = st.button("Analyze my situation", type="primary", width="stretch")
     with col2:
-        if st.button("Clear", use_container_width=True):
+        if st.button("Clear", width="stretch"):
             st.session_state.answer = ""
             st.session_state.question = ""
             st.rerun()
@@ -313,21 +306,30 @@ def main() -> None:
             return
 
         st.session_state.question = question
+        st.session_state.answer = ""
         prompt = legal_prompt(question, jurisdiction, category, language)
-        with st.spinner("Preparing a general-information response..."):
+        with st.status(
+            "Downloading/loading the local model (the first request can take several minutes)...",
+            expanded=False,
+        ) as status:
             try:
                 st.session_state.answer = generate_answer(prompt)
-            except Exception:
-                st.session_state.answer = demo_answer(question, jurisdiction, category)
-                st.markdown(
-                    f"""
-                    <div class="error-card">
-                      <p class="error-title">We couldn't prepare your information brief</p>
-                      <p>The local assistant is temporarily unavailable. Your question is still shown below, but no AI-generated legal conclusion was produced.</p>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
+                status.update(
+                    label="Your general-information response is ready.",
+                    state="complete",
                 )
+            except (ImportError, OSError, RuntimeError, ValueError) as exc:
+                logger.exception("Local model could not generate a response.")
+                status.update(
+                    label="The local assistant could not prepare a response.",
+                    state="error",
+                )
+                st.error(
+                    "The local model could not respond. Check the Streamlit app logs "
+                    "for the cause; the host may need more memory or a Hugging Face "
+                    "download token."
+                )
+                st.caption(f"Technical detail: {type(exc).__name__}")
 
     if st.session_state.answer:
         st.divider()
