@@ -20,10 +20,75 @@ MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
 
 
 st.set_page_config(
-    page_title="Nikhat Legal Triage",
+    page_title="Nikhat Shaikh · Legal Information",
     page_icon="⚖️",
     layout="wide",
 )
+
+
+def inject_theme() -> None:
+    """Match the main Nikhat website's paper, ink and gold visual language."""
+    st.markdown(
+        """
+        <style>
+        :root {
+          --paper: #fbf9f5;
+          --wash: #f5f2ec;
+          --ink: #1c2531;
+          --ink-soft: #4e5660;
+          --muted: #77756e;
+          --line: #e6dfd3;
+          --gold: #b89a5d;
+          --gold-dark: #80633b;
+          --serif: 'Iowan Old Style', 'Baskerville Old Face', 'Palatino Linotype', Georgia, serif;
+          --sans: 'Aptos', 'Segoe UI', Arial, sans-serif;
+        }
+
+        html, body, [class*="css"] { font-family: var(--sans); }
+        .stApp { background: var(--paper); color: var(--ink); }
+        [data-testid="stAppViewContainer"] { background: var(--paper); }
+        [data-testid="stHeader"] { background: transparent; }
+        [data-testid="stToolbar"] { visibility: hidden; }
+        .block-container { max-width: 1280px; padding: 1.5rem 3.2rem 4rem; }
+
+        h1, h2, h3 { font-family: var(--serif) !important; color: var(--ink) !important; font-weight: 400 !important; letter-spacing: -0.04em; }
+        h1 { font-size: clamp(2.8rem, 5vw, 4.8rem) !important; line-height: 1 !important; margin-bottom: .65rem !important; }
+        h2 { font-size: 2rem !important; }
+        p, label, .stMarkdown { color: var(--ink-soft); }
+        .stCaption, small { color: var(--muted) !important; }
+
+        .nikhat-header { display:flex; align-items:center; justify-content:space-between; min-height:88px; border-bottom:1px solid var(--line); margin-bottom:3.6rem; }
+        .nikhat-brand { display:flex; align-items:center; gap:14px; color:var(--ink); }
+        .nikhat-seal { width:52px; height:52px; display:grid; place-items:center; border:1px solid var(--gold); border-radius:50%; color:var(--gold-dark); font-family:var(--serif); font-size:25px; }
+        .nikhat-wordmark { font-family:var(--serif); font-size:22px; letter-spacing:.04em; }
+        .nikhat-submark { display:block; color:var(--muted); font-family:var(--sans); font-size:10px; letter-spacing:.16em; margin-top:3px; }
+        .nikhat-nav { color:var(--muted); font-size:12px; letter-spacing:.13em; text-transform:uppercase; }
+        .gold-rule { width:34px; height:1px; background:var(--gold); display:inline-block; vertical-align:middle; margin-right:10px; }
+        .eyebrow { color:var(--gold-dark) !important; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
+        .hero-copy { max-width:720px; }
+        .hero-copy em { color:var(--gold-dark); font-style:normal; }
+        .hero-intro { color:var(--ink); font-family:var(--serif); font-size:1.3rem; }
+        .hero-intro span { color:var(--muted); font-family:var(--sans); font-size:.9rem; letter-spacing:.03em; }
+        .info-strip { margin:2.3rem 0 2rem; padding:1.25rem 1.5rem; border-top:2px solid var(--gold); background:var(--ink); color:#fffdfa; }
+        .info-strip p { margin:0; color:rgb(255 253 250 / 72%); font-size:.9rem; }
+        .info-strip strong { color:#d7bd93; font-family:var(--serif); font-size:1.1rem; font-weight:400; }
+
+        [data-testid="stSidebar"] { background:var(--wash); border-right:1px solid var(--line); }
+        [data-testid="stSidebar"] .block-container { padding:2rem 1.5rem; }
+        [data-testid="stSidebar"] h2 { font-size:1.55rem !important; margin-bottom:.4rem !important; }
+        .stTextArea textarea, .stSelectbox div[data-baseweb="select"] > div { border:1px solid #dcd5c9; border-radius:0; background:#fffdfa; color:var(--ink); }
+        .stTextArea textarea:focus { border-color:var(--gold-dark); box-shadow:0 0 0 1px var(--gold-dark); }
+        .stButton button, .stDownloadButton button { border-radius:0; border:1px solid var(--ink); background:var(--ink); color:#fff; min-height:46px; font-weight:500; }
+        .stButton button:hover, .stDownloadButton button:hover { border-color:var(--ink); background:transparent; color:var(--ink); }
+        [data-testid="stAlert"] { border-radius:0; border-left-color:var(--gold); }
+        .answer-card { padding:1.8rem 2rem; border:1px solid var(--line); border-top:2px solid var(--gold); background:#fffdfa; box-shadow:0 16px 42px rgb(34 29 22 / 5%); }
+        .answer-card h3 { font-size:1.7rem !important; margin-top:0 !important; }
+        .disclaimer { margin-top:3rem; padding-top:1rem; border-top:1px solid var(--line); color:var(--muted); font-size:.78rem; line-height:1.7; }
+        @media (max-width: 700px) { .block-container { padding:1rem 1.2rem 3rem; } .nikhat-header { margin-bottom:2.5rem; } .nikhat-nav { display:none; } .answer-card { padding:1.2rem; } }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def legal_prompt(
@@ -103,11 +168,34 @@ or the appropriate local authority.
 
 
 def main() -> None:
-    st.title("⚖️ Nikhat Legal Triage Assistant")
-    st.caption("Understand your situation before speaking with a qualified lawyer.")
+    inject_theme()
+    st.markdown(
+        """
+        <header class="nikhat-header">
+          <div class="nikhat-brand">
+            <span class="nikhat-seal">N</span>
+            <div><span class="nikhat-wordmark">NIKHAT SHAIKH</span><span class="nikhat-submark">ADVOCATE · HIGH COURT, MUMBAI</span></div>
+          </div>
+          <span class="nikhat-nav">Legal information assistant</span>
+        </header>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        """
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="gold-rule"></span> BEFORE A CONSULTATION</p>
+          <h1>A more focused <em>first conversation.</em></h1>
+          <p class="hero-intro">Understand your legal situation before speaking with a qualified lawyer.<br><span>General information for criminal, family, civil and documentation matters.</span></p>
+        </div>
+        <div class="info-strip"><strong>How this works</strong><p>Share a general description, choose your jurisdiction and receive a structured information brief with possible legal areas, practical next steps and questions to ask a lawyer.</p></div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     with st.sidebar:
-        st.header("Case details")
+        st.markdown('<p class="eyebrow"><span class="gold-rule"></span> CASE DETAILS</p>', unsafe_allow_html=True)
         jurisdiction = st.selectbox(
             "Jurisdiction",
             ["India", "United States", "United Kingdom", "Other / unsure"],
@@ -175,8 +263,10 @@ def main() -> None:
 
     if st.session_state.answer:
         st.divider()
-        st.subheader("Your legal information brief")
+        st.markdown('<div class="answer-card">', unsafe_allow_html=True)
+        st.markdown("### Your legal information brief")
         st.markdown(st.session_state.answer)
+        st.markdown('</div>', unsafe_allow_html=True)
         brief = (
             f"Nikhat Legal Information Brief\nGenerated: {datetime.now():%Y-%m-%d %H:%M}\n"
             f"Jurisdiction: {jurisdiction}\nCategory: {category}\n\n"
@@ -190,10 +280,9 @@ def main() -> None:
             mime="text/plain",
         )
 
-    st.divider()
-    st.caption(
-        "Nikhat provides general legal information only. Laws vary by jurisdiction and "
-        "change over time. Verify important information with an appropriately qualified lawyer."
+    st.markdown(
+        '<div class="disclaimer">Nikhat provides general legal information only. Laws vary by jurisdiction and change over time. Verify important information with an appropriately qualified lawyer. This tool does not create a lawyer-client relationship.</div>',
+        unsafe_allow_html=True,
     )
 
 
