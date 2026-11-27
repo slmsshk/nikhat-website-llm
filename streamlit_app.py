@@ -11,10 +11,12 @@ loaded only when the user submits a request, which keeps the app startup fast.
 from __future__ import annotations
 
 from base64 import b64encode
+from collections.abc import Iterator
 from datetime import datetime
 import logging
 import os
 from pathlib import Path
+from threading import Lock, Thread
 from typing import Any
 
 import streamlit as st
@@ -23,9 +25,11 @@ from streamlit.errors import StreamlitSecretNotFoundError
 
 MODEL_ID = "Qwen/Qwen2.5-0.5B-Instruct"
 MAX_QUESTION_CHARACTERS = 3000
-MAX_NEW_TOKENS = 384
+MAX_NEW_TOKENS = 128
+MAX_GENERATION_SECONDS = 90
 LOGO_PATH = Path(__file__).parent / "assets" / "nikhat-shaikh-logo.png"
 logger = logging.getLogger(__name__)
+MODEL_GENERATION_LOCK = Lock()
 
 
 st.set_page_config(
@@ -140,13 +144,11 @@ Encourage the user to contact a qualified local lawyer for urgent or important
 matters. If there is immediate danger, advise contacting local emergency
 services or a trusted authority.
 
-Use this response structure:
-1. Plain-language summary
-2. Relevant legal areas to investigate (not a definitive conclusion)
-3. Practical next steps
-4. Documents or evidence to collect
-5. Questions to ask a lawyer
-6. Important uncertainties and safety note
+Keep the response concise (around 100 words). Use these sections:
+1. Summary
+2. Areas to check and practical next steps
+3. Documents to gather and questions for a lawyer
+4. Uncertainties and safety note
 
 Jurisdiction: {jurisdiction}
 Issue category: {category}
@@ -184,21 +186,45 @@ def load_model() -> Any:
     return pipeline("text-generation", model=MODEL_ID, **model_options)
 
 
-def generate_answer(prompt: str) -> str:
-    """Generate an answer with the local model."""
-    generator = load_model()
-    result = generator(
-        prompt,
-        max_new_tokens=MAX_NEW_TOKENS,
-        do_sample=True,
-        temperature=0.25,
-        top_p=0.9,
-        return_full_text=False,
+def generate_answer(prompt: str, generator: Any) -> Iterator[str]:
+    """Stream a bounded response from the local model."""
+    from transformers import TextIteratorStreamer
+
+    streamer = TextIteratorStreamer(
+        generator.tokenizer,
+        skip_prompt=True,
+        skip_special_tokens=True,
     )
-    answer = result[0].get("generated_text", "").strip() if result else ""
-    if not answer:
+    generation_errors: list[Exception] = []
+
+    def run_generation() -> None:
+        try:
+            with MODEL_GENERATION_LOCK:
+                generator(
+                    prompt,
+                    max_new_tokens=MAX_NEW_TOKENS,
+                    max_time=MAX_GENERATION_SECONDS,
+                    do_sample=False,
+                    streamer=streamer,
+                )
+        except Exception as exc:
+            generation_errors.append(exc)
+            streamer.end()
+
+    generation_thread = Thread(target=run_generation, daemon=True)
+    generation_thread.start()
+
+    has_output = False
+    for text in streamer:
+        if text:
+            has_output = True
+            yield text
+
+    generation_thread.join()
+    if generation_errors:
+        raise generation_errors[0]
+    if not has_output:
         raise RuntimeError("The model returned an empty response.")
-    return answer
 
 
 def main() -> None:
@@ -279,7 +305,8 @@ def main() -> None:
 
     st.caption(
         "The first response downloads and loads the model on the app host and can take a few minutes. "
-        "Later responses are faster. If downloads are rate-limited, an optional HF_TOKEN "
+        "Later responses are faster. Answers stream as they are generated and are capped at "
+        "90 seconds or 128 tokens. If downloads are rate-limited, an optional HF_TOKEN "
         "can authenticate model downloads; it is not used to send questions to an inference API."
     )
 
@@ -292,6 +319,7 @@ def main() -> None:
             st.session_state.question = ""
             st.rerun()
 
+    answer_streamed_this_run = False
     if submitted:
         if len(question.strip()) < 20:
             st.markdown(
@@ -309,34 +337,45 @@ def main() -> None:
         st.session_state.answer = ""
         prompt = legal_prompt(question, jurisdiction, category, language)
         with st.status(
-            "Downloading/loading the local model (the first request can take several minutes)...",
+            "Loading the local model...",
             expanded=False,
-        ) as status:
+        ):
             try:
-                st.session_state.answer = generate_answer(prompt)
-                status.update(
-                    label="Your general-information response is ready.",
-                    state="complete",
-                )
+                generator = load_model()
             except (ImportError, OSError, RuntimeError, ValueError) as exc:
-                logger.exception("Local model could not generate a response.")
-                status.update(
-                    label="The local assistant could not prepare a response.",
-                    state="error",
-                )
+                logger.exception("Local model could not be loaded.")
                 st.error(
-                    "The local model could not respond. Check the Streamlit app logs "
+                    "The local model could not load. Check the Streamlit app logs "
                     "for the cause; the host may need more memory or a Hugging Face "
                     "download token."
                 )
                 st.caption(f"Technical detail: {type(exc).__name__}")
+                generator = None
+
+        if generator is not None:
+            st.caption("Model loaded. Generating a concise response; text will appear as it is produced.")
+            with st.container(border=True):
+                st.markdown("### Your legal information brief")
+                try:
+                    st.session_state.answer = st.write_stream(
+                        generate_answer(prompt, generator)
+                    )
+                    answer_streamed_this_run = True
+                except (ImportError, OSError, RuntimeError, ValueError) as exc:
+                    logger.exception("Local model could not generate a response.")
+                    st.error(
+                        "The local model could not respond. Check the Streamlit app "
+                        "logs for the cause."
+                    )
+                    st.caption(f"Technical detail: {type(exc).__name__}")
 
     if st.session_state.answer:
-        st.divider()
-        st.markdown('<div class="answer-card">', unsafe_allow_html=True)
-        st.markdown("### Your legal information brief")
-        st.markdown(st.session_state.answer)
-        st.markdown('</div>', unsafe_allow_html=True)
+        if not answer_streamed_this_run:
+            st.divider()
+            st.markdown('<div class="answer-card">', unsafe_allow_html=True)
+            st.markdown("### Your legal information brief")
+            st.markdown(st.session_state.answer)
+            st.markdown('</div>', unsafe_allow_html=True)
         brief = (
             f"Nikhat Legal Information Brief\nGenerated: {datetime.now():%Y-%m-%d %H:%M}\n"
             f"Jurisdiction: {jurisdiction}\nCategory: {category}\n\n"

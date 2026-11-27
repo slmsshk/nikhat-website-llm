@@ -29,7 +29,8 @@ The model runs on the Streamlit host after it is downloaded. Questions are not s
 to a hosted inference API. The smaller model uses less memory and should be quicker
 to load than the previous 1.5B model, but its answers may be less reliable. The
 first request downloads the model and can take a few minutes; later requests reuse
-the cached model.
+the cached model. Answers stream as they are generated and are limited to 90 seconds
+or 128 tokens so CPU inference cannot hold a request indefinitely.
 
 No token is required for the public model. If Hugging Face download limits cause
 errors, optionally create a Hugging Face read token and set `HF_TOKEN` in the
