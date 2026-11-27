@@ -26,6 +26,9 @@ Do not enter passwords, financial details, government ID numbers, confidential d
 - PyTorch and Accelerate for model execution
 
 The model runs locally after it is downloaded. No API key is required by the application.
+For higher Hugging Face Hub rate limits, optionally set an `HF_TOKEN` environment
+variable before starting Streamlit. On Streamlit Community Cloud, add `HF_TOKEN`
+to the app's Secrets settings. Do not commit the token to this repository.
 
 ## Run locally
 

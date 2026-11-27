@@ -10,13 +10,17 @@ loaded only when the user submits a request, which keeps the app startup fast.
 
 from __future__ import annotations
 
+from base64 import b64encode
 from datetime import datetime
+import os
+from pathlib import Path
 from typing import Any
 
 import streamlit as st
 
 
 MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
+LOGO_PATH = Path(__file__).parent / "assets" / "nikhat-shaikh-logo.png"
 
 
 st.set_page_config(
@@ -49,7 +53,8 @@ def inject_theme() -> None:
         [data-testid="stAppViewContainer"] { background: var(--paper); }
         [data-testid="stHeader"] { background: transparent; }
         [data-testid="stToolbar"] { visibility: hidden; }
-        .block-container { max-width: 1280px; padding: 1.5rem 3.2rem 4rem; }
+        #MainMenu, footer { visibility: hidden; }
+        .block-container { max-width: 1180px !important; padding: 1.75rem 3.5rem 4rem !important; }
 
         h1, h2, h3 { font-family: var(--serif) !important; color: var(--ink) !important; font-weight: 400 !important; letter-spacing: -0.04em; }
         h1 { font-size: clamp(2.8rem, 5vw, 4.8rem) !important; line-height: 1 !important; margin-bottom: .65rem !important; }
@@ -59,7 +64,7 @@ def inject_theme() -> None:
 
         .nikhat-header { display:flex; align-items:center; justify-content:space-between; min-height:88px; border-bottom:1px solid var(--line); margin-bottom:3.6rem; }
         .nikhat-brand { display:flex; align-items:center; gap:14px; color:var(--ink); }
-        .nikhat-seal { width:52px; height:52px; display:grid; place-items:center; border:1px solid var(--gold); border-radius:50%; color:var(--gold-dark); font-family:var(--serif); font-size:25px; }
+        .nikhat-logo { width:68px; height:68px; display:block; object-fit:contain; flex:0 0 68px; }
         .nikhat-wordmark { font-family:var(--serif); font-size:22px; letter-spacing:.04em; }
         .nikhat-submark { display:block; color:var(--muted); font-family:var(--sans); font-size:10px; letter-spacing:.16em; margin-top:3px; }
         .nikhat-nav { color:var(--muted); font-size:12px; letter-spacing:.13em; text-transform:uppercase; }
@@ -72,23 +77,46 @@ def inject_theme() -> None:
         .info-strip { margin:2.3rem 0 2rem; padding:1.25rem 1.5rem; border-top:2px solid var(--gold); background:var(--ink); color:#fffdfa; }
         .info-strip p { margin:0; color:rgb(255 253 250 / 72%); font-size:.9rem; }
         .info-strip strong { color:#d7bd93; font-family:var(--serif); font-size:1.1rem; font-weight:400; }
+        .privacy-card { margin:1.45rem 0 1.25rem; padding:1rem 1rem 1.05rem; background:#fffdfa; border:1px solid var(--line); border-left:3px solid var(--gold); }
+        .privacy-card .privacy-title { margin:0 0 .45rem; color:var(--ink); font-family:var(--serif); font-size:1.05rem; }
+        .privacy-card p { margin:0; color:var(--ink-soft); font-size:.78rem; line-height:1.55; }
+        .privacy-card span { display:block; margin-top:.45rem; color:var(--muted); font-size:.72rem; }
 
         [data-testid="stSidebar"] { background:var(--wash); border-right:1px solid var(--line); }
         [data-testid="stSidebar"] .block-container { padding:2rem 1.5rem; }
         [data-testid="stSidebar"] h2 { font-size:1.55rem !important; margin-bottom:.4rem !important; }
-        .stTextArea textarea, .stSelectbox div[data-baseweb="select"] > div { border:1px solid #dcd5c9; border-radius:0; background:#fffdfa; color:var(--ink); }
-        .stTextArea textarea:focus { border-color:var(--gold-dark); box-shadow:0 0 0 1px var(--gold-dark); }
-        .stButton button, .stDownloadButton button { border-radius:0; border:1px solid var(--ink); background:var(--ink); color:#fff; min-height:46px; font-weight:500; }
-        .stButton button:hover, .stDownloadButton button:hover { border-color:var(--ink); background:transparent; color:var(--ink); }
-        [data-testid="stAlert"] { border-radius:0; border-left-color:var(--gold); }
+        [data-testid="stTextArea"] { margin-top:.25rem; }
+        [data-testid="stTextArea"] textarea, .stSelectbox div[data-baseweb="select"] > div { border:1px solid #dcd5c9; border-radius:2px; background:#fffdfa; color:var(--ink); }
+        [data-testid="stTextArea"] textarea { min-height:180px !important; height:180px !important; padding:1rem 1.1rem !important; line-height:1.65 !important; font-size:1rem !important; }
+        [data-testid="stTextArea"] textarea:focus { border-color:var(--gold-dark); box-shadow:0 0 0 1px var(--gold-dark); }
+        [data-testid="stButton"] button, [data-testid="stDownloadButton"] button { border-radius:2px; border:1px solid var(--ink); background:var(--ink); color:#fff; min-height:46px; font-weight:600; letter-spacing:.01em; }
+        [data-testid="stButton"] button p, [data-testid="stDownloadButton"] button p { margin:0; color:inherit; }
+        [data-testid="stButton"] button[kind="primary"] { background:var(--ink) !important; border-color:var(--ink) !important; color:#fffdfa !important; }
+        [data-testid="stButton"] button[kind="secondary"] { background:transparent !important; border-color:var(--line) !important; color:var(--ink) !important; }
+        [data-testid="stDownloadButton"] button { background:var(--gold-dark) !important; border-color:var(--gold-dark) !important; color:#fffdfa !important; }
+        [data-testid="stButton"] button[kind="primary"]:hover, [data-testid="stDownloadButton"] button:hover { background:#604a2e !important; border-color:#604a2e !important; color:#fffdfa !important; }
+        [data-testid="stButton"] button[kind="secondary"]:hover { background:var(--wash) !important; border-color:var(--gold-dark) !important; color:var(--ink) !important; }
+        [data-testid="stHorizontalBlock"] { gap:1rem; margin-top:.35rem; }
+        [data-testid="stAlert"] { border-radius:2px; border-left-color:var(--gold); background:#f7f1e7; }
+        [data-testid="stMarkdownHeading"] a { display:none; }
+        .error-card, .validation-card { margin:1.25rem 0; padding:1rem 1.2rem; border:1px solid var(--line); border-left:3px solid var(--gold-dark); background:#fffdfa; }
+        .error-card .error-title, .validation-card .validation-title { margin:0 0 .35rem; color:var(--ink); font-family:var(--serif); font-size:1.15rem; }
+        .error-card p, .validation-card p { margin:0; color:var(--ink-soft); font-size:.88rem; line-height:1.55; }
+        .error-card .technical-detail { display:inline-block; margin-top:.55rem; padding:.2rem .45rem; background:var(--wash); color:var(--muted); font-family:ui-monospace, SFMono-Regular, Consolas, monospace; font-size:.72rem; }
         .answer-card { padding:1.8rem 2rem; border:1px solid var(--line); border-top:2px solid var(--gold); background:#fffdfa; box-shadow:0 16px 42px rgb(34 29 22 / 5%); }
         .answer-card h3 { font-size:1.7rem !important; margin-top:0 !important; }
         .disclaimer { margin-top:3rem; padding-top:1rem; border-top:1px solid var(--line); color:var(--muted); font-size:.78rem; line-height:1.7; }
-        @media (max-width: 700px) { .block-container { padding:1rem 1.2rem 3rem; } .nikhat-header { margin-bottom:2.5rem; } .nikhat-nav { display:none; } .answer-card { padding:1.2rem; } }
+        @media (max-width: 700px) { .block-container { padding:1rem 1.2rem 3rem !important; } .nikhat-header { margin-bottom:2.5rem; } .nikhat-nav { display:none; } .answer-card { padding:1.2rem; } }
         </style>
         """,
         unsafe_allow_html=True,
     )
+
+
+def logo_data_uri() -> str:
+    """Return the shared website logo as an inline image for the header."""
+    encoded_logo = b64encode(LOGO_PATH.read_bytes()).decode("ascii")
+    return f"data:image/png;base64,{encoded_logo}"
 
 
 def legal_prompt(
@@ -126,14 +154,34 @@ User's description:
 @st.cache_resource(show_spinner=False)
 def load_model() -> Any:
     """Load the open-weight model once per Streamlit process."""
+    from huggingface_hub import login
     from transformers import pipeline
 
-    return pipeline(
-        "text-generation",
-        model=MODEL_ID,
-        device_map="auto",
-        torch_dtype="auto",
-    )
+    # Prefer an environment variable so local runs and hosted deployments can
+    # provide the token without putting it in source control. Streamlit Cloud
+    # can provide the same value through its secrets manager.
+    hf_token = os.getenv("HF_TOKEN")
+    if not hf_token:
+        try:
+            hf_token = st.secrets.get("HF_TOKEN")
+        except Exception:
+            # A local Streamlit secrets file is optional.
+            hf_token = None
+
+    # Authenticate the Hub client as well as passing the token to Transformers.
+    # This prevents transitive Hub downloads (config/tokenizer files) from
+    # falling back to anonymous requests.
+    if hf_token:
+        login(token=hf_token, add_to_git_credential=False)
+
+    model_options = {
+        "device_map": "auto",
+        "torch_dtype": "auto",
+    }
+    if hf_token:
+        model_options["token"] = hf_token
+
+    return pipeline("text-generation", model=MODEL_ID, **model_options)
 
 
 def generate_answer(prompt: str) -> str:
@@ -151,29 +199,30 @@ def generate_answer(prompt: str) -> str:
 
 
 def demo_answer(question: str, jurisdiction: str, category: str) -> str:
-    """Give a transparent fallback when ML dependencies/model loading fail."""
-    return f"""### Model unavailable
+    """Give a clear, useful response when the local model is unavailable."""
+    return f"""### We couldn't prepare the information brief
 
-The local open-weight model could not be loaded. Your request was recorded only
-in this browser session:
+The local assistant is temporarily unavailable, so an AI-generated legal
+information response could not be prepared. Your question remains in this
+browser session for you to review or discuss with a qualified lawyer.
 
 - **Jurisdiction:** {jurisdiction}
 - **Category:** {category}
 - **Question:** {question}
 
-Install the dependencies shown in the sidebar and try again. Do not treat this
-placeholder as legal advice. For an urgent matter, contact a qualified lawyer
-or the appropriate local authority.
+Please try again later. For urgent or important matters, contact a qualified
+lawyer or the appropriate local authority.
 """
 
 
 def main() -> None:
     inject_theme()
+    logo_uri = logo_data_uri()
     st.markdown(
-        """
+        f"""
         <header class="nikhat-header">
           <div class="nikhat-brand">
-            <span class="nikhat-seal">N</span>
+            <img class="nikhat-logo" src="{logo_uri}" alt="Nikhat Shaikh Advocate logo">
             <div><span class="nikhat-wordmark">NIKHAT SHAIKH</span><span class="nikhat-submark">ADVOCATE · HIGH COURT, MUMBAI</span></div>
           </div>
           <span class="nikhat-nav">Legal information assistant</span>
@@ -214,9 +263,15 @@ def main() -> None:
         )
         language = st.selectbox("Response language", ["English", "Hindi", "Urdu"])
         st.divider()
-        st.info(
-            "Privacy tip: avoid names, addresses, account numbers, passwords, "
-            "and other identifying details. This tool is not a substitute for a lawyer."
+        st.markdown(
+            """
+            <aside class="privacy-card">
+              <p class="privacy-title">Protect your privacy</p>
+              <p>Leave out names, addresses, passwords, account numbers and other identifying details.</p>
+              <span>General information only · Not a substitute for a lawyer</span>
+            </aside>
+            """,
+            unsafe_allow_html=True,
         )
         st.caption(f"Open-weight model: `{MODEL_ID}`")
 
@@ -246,7 +301,15 @@ def main() -> None:
 
     if submitted:
         if len(question.strip()) < 20:
-            st.warning("Please provide at least a little more context so the assistant can help.")
+            st.markdown(
+                """
+                <div class="validation-card">
+                  <p class="validation-title">A little more context would help</p>
+                  <p>Please describe what happened in at least a few sentences so the assistant can prepare a useful information brief.</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
             return
 
         st.session_state.question = question
@@ -254,11 +317,16 @@ def main() -> None:
         with st.spinner("Preparing a general-information response..."):
             try:
                 st.session_state.answer = generate_answer(prompt)
-            except Exception as error:
+            except Exception:
                 st.session_state.answer = demo_answer(question, jurisdiction, category)
-                st.warning(
-                    "The local model could not be loaded. See the fallback response below. "
-                    f"Technical detail: `{type(error).__name__}`"
+                st.markdown(
+                    f"""
+                    <div class="error-card">
+                      <p class="error-title">We couldn't prepare your information brief</p>
+                      <p>The local assistant is temporarily unavailable. Your question is still shown below, but no AI-generated legal conclusion was produced.</p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
                 )
 
     if st.session_state.answer:
@@ -281,7 +349,7 @@ def main() -> None:
         )
 
     st.markdown(
-        '<div class="disclaimer">Nikhat provides general legal information only. Laws vary by jurisdiction and change over time. Verify important information with an appropriately qualified lawyer. This tool does not create a lawyer-client relationship.</div>',
+        '<div class="disclaimer">For general information only. Laws and procedures vary by jurisdiction and may change over time. Confirm important details with a qualified local lawyer. Using this tool does not create a lawyer–client relationship.</div>',
         unsafe_allow_html=True,
     )
 
